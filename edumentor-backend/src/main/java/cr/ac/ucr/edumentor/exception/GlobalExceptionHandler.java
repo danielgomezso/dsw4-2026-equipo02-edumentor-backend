@@ -54,6 +54,9 @@ public class GlobalExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
     }
 
+    // Paso 19: Respuestas JSON estandar (RFC 7807 ProblemDetail) para errores de seguridad:
+    // - AuthenticationException -> 401 Unauthorized (credenciales incorrectas o JWT ausente/invalido/vencido).
+    // - AccessDeniedException -> 403 Forbidden (usuario autenticado pero sin permiso/rol para ese recurso).
     @ExceptionHandler(AuthenticationException.class)
     public ProblemDetail handleAuthentication(AuthenticationException ex) {
         return ProblemDetail.forStatusAndDetail(

@@ -12,6 +12,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+// Paso 9: Endpoints publicos de autenticacion (permitAll en WebConfig).
+// @Valid valida los DTOs (formato de correo, largo de contrasena, etc.) antes de llamar a AuthService.
+// No existe endpoint de logout porque JWT es stateless: el frontend simplemente elimina el token local.
 /** Public authentication endpoints; logout is stateless (client discards the token). */
 @RestController
 @RequestMapping("/api/v1/auth")

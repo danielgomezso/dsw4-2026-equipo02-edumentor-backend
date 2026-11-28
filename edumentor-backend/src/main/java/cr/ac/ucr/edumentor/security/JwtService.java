@@ -19,6 +19,8 @@ public class JwtService {
     private final SecretKey secretKey;
     private final Duration expiration;
 
+    // Paso 13: Inicializa la llave criptografica HMAC-SHA a partir de app.jwt.secret (en Base64)
+    // y el tiempo de vida del token (por defecto 1 hora = PT1H en application.properties).
     public JwtService(
             @Value("${app.jwt.secret}") String secret,
             @Value("${app.jwt.expiration:PT1H}") Duration expiration) {
@@ -26,6 +28,8 @@ public class JwtService {
         this.expiration = expiration;
     }
 
+    // Paso 14: Construye y firma el JWT con los datos minimos necesarios:
+    // sub (email), uid (id), rol, fecha de emision (iat) y expiracion (exp).
     public String generateToken(Usuario user) {
         Instant now = Instant.now();
         return Jwts.builder()
@@ -38,6 +42,8 @@ public class JwtService {
                 .compact();
     }
 
+    // Paso 15: Valida la firma digital y expiracion de un JWT recibido.
+    // Si es autentico y vigente devuelve el email (subject); si fue alterado o vencio, devuelve Optional.empty().
     public Optional<String> validateAndGetSubject(String token) {
         try {
             return Optional.ofNullable(Jwts.parser()

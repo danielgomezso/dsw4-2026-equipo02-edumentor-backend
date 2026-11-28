@@ -35,6 +35,11 @@ public class AuthService {
         this.jwtService = jwtService;
     }
 
+    // Paso 10: Flujo de registro de nuevos usuarios.
+    // 1) Bloquea el autoregistro con rol COORDINADOR (solo ESTUDIANTE o TUTOR).
+    // 2) Normaliza email/carne y verifica que no existan duplicados (409 Conflict).
+    // 3) Cifra la contrasena con BCrypt (passwordEncoder.encode) y persiste el Usuario.
+    // 4) Emite un JWT inmediato para iniciar sesion automaticamente.
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         if (request.rol() == Rol.COORDINADOR) {
@@ -57,12 +62,16 @@ public class AuthService {
         return issueToken(saved);
     }
 
+    // Paso 11: Flujo de login.
+    // authenticationManager.authenticate() llama internamente a UserDetailsService (busca por email)
+    // y compara el password recibido contra passwordHash usando BCrypt. Si falla, lanza AuthenticationException (401).
     public AuthResponse login(LoginRequest request) {
         Authentication auth = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(normalizeEmail(request.email()), request.password()));
         return issueToken((Usuario) auth.getPrincipal());
     }
 
+    // Paso 12: Genera el JWT firmado (ver JwtService, Paso 14) y lo devuelve junto al DTO del usuario (sin passwordHash).
     private AuthResponse issueToken(Usuario user) {
         return new AuthResponse(jwtService.generateToken(user), UsuarioResponse.from(user));
     }

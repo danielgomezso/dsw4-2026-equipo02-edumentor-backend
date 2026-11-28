@@ -14,6 +14,8 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+// Paso 2: La entidad Usuario implementa UserDetails para integrarse directamente con Spring Security
+// (evita crear una clase adaptadora extra al autenticar o inyectar @AuthenticationPrincipal Usuario).
 @Entity
 @Table(name = "usuario")
 public class Usuario implements UserDetails {
@@ -94,6 +96,10 @@ public class Usuario implements UserDetails {
         this.passwordHash = passwordHash;
     }
 
+    // Paso 3: Mapeo de UserDetails -> Spring Security:
+    // - getAuthorities(): convierte Rol (ej. TUTOR) en "ROLE_TUTOR", que es lo que revisa hasRole('TUTOR').
+    // - getPassword(): entrega el hash BCrypt almacenado en BD para compararlo en el login.
+    // - getUsername(): define el correo institucional como identificador unico de acceso.
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         return List.of(new SimpleGrantedAuthority("ROLE_" + rol.name()));

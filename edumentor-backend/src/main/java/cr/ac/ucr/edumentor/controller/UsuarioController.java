@@ -22,6 +22,9 @@ public class UsuarioController {
         this.usuarioService = usuarioService;
     }
 
+    // Paso 18: Ejemplos de permisos y acceso al usuario autenticado en el backend:
+    // - /me y /tutores: accesibles a cualquier usuario con JWT valido; @AuthenticationPrincipal inyecta
+    //   el Usuario guardado en SecurityContextHolder por JwtAuthenticationFilter (Paso 17).
     @GetMapping("/me")
     public UsuarioResponse me(@AuthenticationPrincipal Usuario user) {
         return UsuarioResponse.from(user);
@@ -32,12 +35,16 @@ public class UsuarioController {
         return usuarioService.listTutores();
     }
 
+    // Paso 18.1: Autorizacion por rol via @PreAuthorize (habilitada en WebConfig, Paso 4).
+    // Solo un usuario con autoridad ROLE_COORDINADOR puede listar todos los usuarios; si no, 403 Forbidden.
     @GetMapping
     @PreAuthorize("hasRole('COORDINADOR')")
     public List<UsuarioResponse> list() {
         return usuarioService.list();
     }
 
+    // Paso 18.2: Autorizacion combinada (rol o propiedad del recurso usando SpEL):
+    // permite el acceso si es COORDINADOR o si el {id} solicitado coincide con principal.id (su propia cuenta).
     // Can check other users info if coordinator or if user checking is the owner
     @GetMapping("/{id}")
     @PreAuthorize("hasRole('COORDINADOR') or #id == principal.id")
