@@ -1,0 +1,1544 @@
+openapi: 3.0.3
+info:
+  title: EduMentor Hub API
+  version: 1.0.0
+  description: >
+    API REST para la plataforma de tutorías universitarias EduMentor Hub.
+    Autenticación stateless con JWT (Bearer) y control de acceso basado en roles
+    (ESTUDIANTE, TUTOR y COORDINADOR). Los errores se devuelven en formato
+    RFC 7807 (ProblemDetail).
+servers:
+  - url: http://localhost:8080
+    description: Servidor local de desarrollo
+
+tags:
+  - name: Autenticación
+    description: Registro e inicio de sesión con emisión de token JWT.
+  - name: Usuarios
+    description: Consulta de perfil propio, tutores disponibles y administración de usuarios.
+  - name: Materias
+    description: Catálogo de cursos habilitados para tutorías.
+  - name: Disponibilidades
+    description: Bloques semanales de horario definidos por cada tutor.
+  - name: Sesiones
+    description: Reserva, consulta y ciclo de vida completo de una tutoría.
+  - name: Recursos
+    description: Materiales y enlaces de estudio asociados a una sesión.
+  - name: Evaluaciones
+    description: Calificación de tutorías finalizadas y promedio por tutor.
+
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [Autenticación]
+      summary: Registrar un nuevo estudiante o tutor
+      description: >
+        Crea una cuenta con rol ESTUDIANTE o TUTOR (no permite autoregistro como COORDINADOR)
+        y devuelve un token JWT listo para usar.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              carne: C14820
+              email: camila.rojas@ucr.ac.cr
+              password: ClaveSegura2026
+              nombre: Camila
+              apellido: Rojas
+              rol: ESTUDIANTE
+      responses:
+        '201':
+          description: Usuario registrado y autenticado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+              example:
+                token: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJjYW1pbGEucm9qYXNAdWNyLmFjLmNyIiwidWlkIjo3LCJyb2wiOiJFU1RVRElBTlRFIiwiaWF0IjoxNzY0MzYwMDAwLCJleHAiOjE3NjQzNjM2MDB9.firmaEjemplo
+                user:
+                  id: 7
+                  carne: C14820
+                  email: camila.rojas@ucr.ac.cr
+                  nombre: Camila
+                  apellido: Rojas
+                  rol: ESTUDIANTE
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: El correo o el carné ya están registrados.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                detail: Ya existe una cuenta con ese correo
+                instance: /api/v1/auth/register
+
+  /api/v1/auth/login:
+    post:
+      tags: [Autenticación]
+      summary: Iniciar sesión
+      description: Valida correo y contraseña con BCrypt y emite un JWT con expiración de 1 hora.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: estudiante@edumentor.test
+              password: Estudiante123!
+      responses:
+        '200':
+          description: Credenciales válidas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+              example:
+                token: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJlc3R1ZGlhbnRlQGVkdW1lbnRvci50ZXN0IiwidWlkIjoxLCJyb2wiOiJFU1RVRElBTlRFIiwiaWF0IjoxNzY0MzYwMDAwLCJleHAiOjE3NjQzNjM2MDB9.firmaEjemplo
+                user:
+                  id: 1
+                  carne: E00001
+                  email: estudiante@edumentor.test
+                  nombre: Ana
+                  apellido: Estudiante
+                  rol: ESTUDIANTE
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/usuarios/me:
+    get:
+      tags: [Usuarios]
+      summary: Obtener perfil del usuario autenticado
+      responses:
+        '200':
+          description: Datos del usuario actual.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioResponse'
+              example:
+                id: 1
+                carne: E00001
+                email: estudiante@edumentor.test
+                nombre: Ana
+                apellido: Estudiante
+                rol: ESTUDIANTE
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/usuarios/tutores:
+    get:
+      tags: [Usuarios]
+      summary: Listar tutores disponibles
+      description: Devuelve los usuarios con rol TUTOR ordenados por apellido y nombre.
+      responses:
+        '200':
+          description: Lista de tutores.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TutorResponse'
+              example:
+                - id: 2
+                  nombre: Tomas
+                  apellido: Tutor
+                - id: 5
+                  nombre: Diego
+                  apellido: Vargas
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/usuarios:
+    get:
+      tags: [Usuarios]
+      summary: Listar todos los usuarios
+      description: Solo accesible para usuarios con rol COORDINADOR.
+      responses:
+        '200':
+          description: Lista completa de usuarios.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UsuarioResponse'
+              example:
+                - id: 3
+                  carne: C00001
+                  email: coordinador@edumentor.test
+                  nombre: Carla
+                  apellido: Coordinadora
+                  rol: COORDINADOR
+                - id: 1
+                  carne: E00001
+                  email: estudiante@edumentor.test
+                  nombre: Ana
+                  apellido: Estudiante
+                  rol: ESTUDIANTE
+                - id: 2
+                  carne: T00001
+                  email: tutor@edumentor.test
+                  nombre: Tomas
+                  apellido: Tutor
+                  rol: TUTOR
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/usuarios/{id}:
+    get:
+      tags: [Usuarios]
+      summary: Consultar usuario por ID
+      description: Permitido solo para COORDINADOR o para el propio usuario dueño del ID.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Usuario encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioResponse'
+              example:
+                id: 2
+                carne: T00001
+                email: tutor@edumentor.test
+                nombre: Tomas
+                apellido: Tutor
+                rol: TUTOR
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/materias:
+    get:
+      tags: [Materias]
+      summary: Listar materias
+      description: Devuelve todas las materias ordenadas por código.
+      responses:
+        '200':
+          description: Catálogo de materias.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MateriaResponse'
+              example:
+                - id: 1
+                  codigoMateria: IF0006
+                  nombreMateria: Bases de Datos
+                  carrera: Informatica Empresarial
+                  creditos: 4
+                - id: 2
+                  codigoMateria: IF0009
+                  nombreMateria: Desarrollo de Software IV
+                  carrera: Informatica Empresarial
+                  creditos: 4
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Materias]
+      summary: Crear una materia
+      description: Solo accesible para COORDINADOR. El código se normaliza en mayúsculas y debe ser único.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MateriaRequest'
+            example:
+              codigoMateria: MA1001
+              nombreMateria: Calculo I
+              carrera: Formacion General
+              creditos: 3
+      responses:
+        '201':
+          description: Materia creada.
+          headers:
+            Location:
+              description: URI del recurso creado.
+              schema:
+                type: string
+                example: /api/v1/materias/3
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MateriaResponse'
+              example:
+                id: 3
+                codigoMateria: MA1001
+                nombreMateria: Calculo I
+                carrera: Formacion General
+                creditos: 3
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Ya existe una materia con ese código.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                detail: Ya existe una materia con ese codigo
+                instance: /api/v1/materias
+
+  /api/v1/materias/{id}:
+    get:
+      tags: [Materias]
+      summary: Obtener materia por ID
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Detalle de la materia.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MateriaResponse'
+              example:
+                id: 1
+                codigoMateria: IF0006
+                nombreMateria: Bases de Datos
+                carrera: Informatica Empresarial
+                creditos: 4
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Materias]
+      summary: Actualizar una materia
+      description: Solo accesible para COORDINADOR.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MateriaRequest'
+            example:
+              codigoMateria: IF0006
+              nombreMateria: Bases de Datos I
+              carrera: Informatica Empresarial
+              creditos: 4
+      responses:
+        '200':
+          description: Materia actualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MateriaResponse'
+              example:
+                id: 1
+                codigoMateria: IF0006
+                nombreMateria: Bases de Datos I
+                carrera: Informatica Empresarial
+                creditos: 4
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Materias]
+      summary: Eliminar una materia
+      description: Solo accesible para COORDINADOR. Falla con 409 si tiene sesiones registradas.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '204':
+          description: Materia eliminada.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/disponibilidades:
+    get:
+      tags: [Disponibilidades]
+      summary: Listar disponibilidades de un tutor
+      parameters:
+        - name: tutorId
+          in: query
+          required: true
+          description: ID del tutor a consultar.
+          schema:
+            type: integer
+            format: int64
+          example: 2
+      responses:
+        '200':
+          description: Bloques de horario ordenados por día y hora de inicio.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DisponibilidadResponse'
+              example:
+                - id: 1
+                  tutorId: 2
+                  diaSemana: 1
+                  horaInicio: '08:00:00'
+                  horaFin: '12:00:00'
+                  estaActivo: true
+                - id: 2
+                  tutorId: 2
+                  diaSemana: 3
+                  horaInicio: '14:00:00'
+                  horaFin: '17:00:00'
+                  estaActivo: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Disponibilidades]
+      summary: Registrar un bloque de disponibilidad propio
+      description: Solo accesible para TUTOR. Valida que horaFin sea posterior a horaInicio.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisponibilidadRequest'
+            example:
+              diaSemana: 4
+              horaInicio: '13:00'
+              horaFin: '16:00'
+              estaActivo: true
+      responses:
+        '201':
+          description: Disponibilidad creada.
+          headers:
+            Location:
+              description: URI del recurso creado.
+              schema:
+                type: string
+                example: /api/v1/disponibilidades/6
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisponibilidadResponse'
+              example:
+                id: 6
+                tutorId: 2
+                diaSemana: 4
+                horaInicio: '13:00:00'
+                horaFin: '16:00:00'
+                estaActivo: true
+        '400':
+          description: Datos inválidos o rango de horas invertido.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: La hora de fin debe ser posterior a la hora de inicio
+                instance: /api/v1/disponibilidades
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/disponibilidades/{id}:
+    get:
+      tags: [Disponibilidades]
+      summary: Obtener disponibilidad por ID
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Bloque de disponibilidad encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisponibilidadResponse'
+              example:
+                id: 1
+                tutorId: 2
+                diaSemana: 1
+                horaInicio: '08:00:00'
+                horaFin: '12:00:00'
+                estaActivo: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Disponibilidades]
+      summary: Actualizar un bloque de disponibilidad propio
+      description: Solo el TUTOR dueño del bloque puede modificarlo.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisponibilidadRequest'
+            example:
+              diaSemana: 1
+              horaInicio: '09:00'
+              horaFin: '12:00'
+              estaActivo: false
+      responses:
+        '200':
+          description: Disponibilidad actualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisponibilidadResponse'
+              example:
+                id: 1
+                tutorId: 2
+                diaSemana: 1
+                horaInicio: '09:00:00'
+                horaFin: '12:00:00'
+                estaActivo: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Disponibilidades]
+      summary: Eliminar un bloque de disponibilidad propio
+      description: Solo el TUTOR dueño del bloque puede eliminarlo.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '204':
+          description: Disponibilidad eliminada.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/sesiones:
+    get:
+      tags: [Sesiones]
+      summary: Listar sesiones
+      description: >
+        COORDINADOR obtiene todas las sesiones ordenadas por fechaHora.
+        ESTUDIANTE y TUTOR obtienen únicamente las sesiones donde participan.
+      responses:
+        '200':
+          description: Lista de sesiones.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SesionResponse'
+              example:
+                - id: 1
+                  estudianteId: 1
+                  tutorId: 2
+                  materiaId: 1
+                  fechaHora: '2026-11-20T09:00:00'
+                  duracionMinutos: 60
+                  estado: REVIEWED
+                  modalidad: VIRTUAL
+                  resumen: Repaso de variables y ciclos.
+                - id: 4
+                  estudianteId: 1
+                  tutorId: 2
+                  materiaId: 2
+                  fechaHora: '2026-12-03T10:00:00'
+                  duracionMinutos: 60
+                  estado: REQUESTED
+                  modalidad: PRESENCIAL
+                  resumen: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Sesiones]
+      summary: Solicitar (reservar) una sesión de tutoría
+      description: >
+        Solo accesible para ESTUDIANTE. Crea la sesión en estado REQUESTED verificando que la fecha
+        sea futura (hora Costa Rica), caiga dentro de un horario activo del tutor y no genere traslapes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SesionRequest'
+            example:
+              tutorId: 2
+              materiaId: 1
+              fechaHora: '2026-12-03T10:00:00'
+              duracionMinutos: 60
+              modalidad: VIRTUAL
+      responses:
+        '201':
+          description: Solicitud de sesión registrada.
+          headers:
+            Location:
+              description: URI de la sesión creada.
+              schema:
+                type: string
+                example: /api/v1/sesiones/4
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SesionResponse'
+              example:
+                id: 4
+                estudianteId: 1
+                tutorId: 2
+                materiaId: 1
+                fechaHora: '2026-12-03T10:00:00'
+                duracionMinutos: 60
+                estado: REQUESTED
+                modalidad: VIRTUAL
+                resumen: null
+        '400':
+          description: Fecha pasada, fuera del horario activo del tutor o formato inválido.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: La sesion debe quedar dentro de un horario activo del tutor
+                instance: /api/v1/sesiones
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: El tutor o el estudiante ya tienen otra sesión en ese horario.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                detail: El tutor o estudiante ya tiene una sesion en ese horario
+                instance: /api/v1/sesiones
+
+  /api/v1/sesiones/{id}:
+    get:
+      tags: [Sesiones]
+      summary: Obtener detalle de una sesión
+      description: Solo accesible para el estudiante, el tutor de la sesión o un COORDINADOR.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Sesión encontrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SesionResponse'
+              example:
+                id: 4
+                estudianteId: 1
+                tutorId: 2
+                materiaId: 1
+                fechaHora: '2026-12-03T10:00:00'
+                duracionMinutos: 60
+                estado: CONFIRMED
+                modalidad: VIRTUAL
+                resumen: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/sesiones/{id}/confirmar:
+    patch:
+      tags: [Sesiones]
+      summary: Confirmar una solicitud de sesión
+      description: >
+        Solo el TUTOR asignado, sobre una sesión en estado REQUESTED. Revalida disponibilidad
+        y traslapes bajo bloqueo pesimista; si detecta traslape la marca como REJECTED, de lo contrario CONFIRMED.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Solicitud procesada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SesionResponse'
+              example:
+                id: 4
+                estudianteId: 1
+                tutorId: 2
+                materiaId: 1
+                fechaHora: '2026-12-03T10:00:00'
+                duracionMinutos: 60
+                estado: CONFIRMED
+                modalidad: VIRTUAL
+                resumen: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: La sesión no se encuentra en estado REQUESTED.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                detail: Solo se puede responder una solicitud pendiente
+                instance: /api/v1/sesiones/4/confirmar
+
+  /api/v1/sesiones/{id}/rechazar:
+    patch:
+      tags: [Sesiones]
+      summary: Rechazar una solicitud de sesión
+      description: Solo el TUTOR asignado, sobre una sesión en estado REQUESTED.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Solicitud rechazada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SesionResponse'
+              example:
+                id: 4
+                estudianteId: 1
+                tutorId: 2
+                materiaId: 1
+                fechaHora: '2026-12-03T10:00:00'
+                duracionMinutos: 60
+                estado: REJECTED
+                modalidad: VIRTUAL
+                resumen: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/sesiones/{id}/cancelar:
+    patch:
+      tags: [Sesiones]
+      summary: Cancelar una sesión
+      description: >
+        Accesible para ESTUDIANTE o TUTOR participante con al menos 2 horas de anticipación.
+        En estado REQUESTED solo puede cancelar el estudiante (el tutor debe usar /rechazar).
+        En estado CONFIRMED pueden cancelar ambos participantes.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Sesión cancelada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SesionResponse'
+              example:
+                id: 4
+                estudianteId: 1
+                tutorId: 2
+                materiaId: 1
+                fechaHora: '2026-12-03T10:00:00'
+                duracionMinutos: 60
+                estado: CANCELLED
+                modalidad: VIRTUAL
+                resumen: null
+        '400':
+          description: Se intentó cancelar con menos de 2 horas de anticipación.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: Debe cancelar con al menos dos horas de anticipacion
+                instance: /api/v1/sesiones/4/cancelar
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/sesiones/{id}/iniciar:
+    patch:
+      tags: [Sesiones]
+      summary: Iniciar una sesión confirmada
+      description: >
+        Solo el TUTOR asignado, cuando el estado es CONFIRMED y ya se alcanzó la hora pactada
+        (hora Costa Rica). Pasa la sesión a IN_SESSION.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Sesión iniciada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SesionResponse'
+              example:
+                id: 4
+                estudianteId: 1
+                tutorId: 2
+                materiaId: 1
+                fechaHora: '2026-12-03T10:00:00'
+                duracionMinutos: 60
+                estado: IN_SESSION
+                modalidad: VIRTUAL
+                resumen: null
+        '400':
+          description: Se intentó iniciar antes de la hora pactada.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: La sesion no puede iniciar antes de la hora pactada
+                instance: /api/v1/sesiones/4/iniciar
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/sesiones/{id}/finalizar:
+    patch:
+      tags: [Sesiones]
+      summary: Finalizar una sesión en curso
+      description: >
+        Solo el TUTOR asignado, cuando el estado es IN_SESSION. Registra el resumen obligatorio
+        de lo trabajado y pasa la sesión a COMPLETED.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinalizarSesionRequest'
+            example:
+              resumen: Practicamos consultas con JOIN, GROUP BY y subconsultas para el segundo parcial.
+      responses:
+        '200':
+          description: Sesión finalizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SesionResponse'
+              example:
+                id: 4
+                estudianteId: 1
+                tutorId: 2
+                materiaId: 1
+                fechaHora: '2026-12-03T10:00:00'
+                duracionMinutos: 60
+                estado: COMPLETED
+                modalidad: VIRTUAL
+                resumen: Practicamos consultas con JOIN, GROUP BY y subconsultas para el segundo parcial.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/sesiones/{sesionId}/recursos:
+    get:
+      tags: [Recursos]
+      summary: Listar recursos de estudio de una sesión
+      description: Accesible para los participantes de la sesión o un COORDINADOR.
+      parameters:
+        - $ref: '#/components/parameters/SesionIdPath'
+      responses:
+        '200':
+          description: Materiales asociados a la sesión.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RecursoResponse'
+              example:
+                - id: 1
+                  sesionId: 1
+                  titulo: Documentacion de Java
+                  urlRecurso: https://docs.oracle.com/en/java/
+                  tipoArchivo: ENLACE
+                - id: 2
+                  sesionId: 1
+                  titulo: Practica de ciclos y arreglos semana 4
+                  urlRecurso: https://drive.google.com/file/d/practica-semana-4/view
+                  tipoArchivo: PDF
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Recursos]
+      summary: Adjuntar un recurso de estudio a una sesión
+      description: Accesible para ESTUDIANTE o TUTOR participante. Valida que urlRecurso sea HTTP o HTTPS.
+      parameters:
+        - $ref: '#/components/parameters/SesionIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecursoRequest'
+            example:
+              titulo: Guia de ejercicios SQL semana 6
+              urlRecurso: https://drive.google.com/file/d/guia-sql-semana6/view
+              tipoArchivo: PDF
+      responses:
+        '201':
+          description: Recurso registrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecursoResponse'
+              example:
+                id: 3
+                sesionId: 4
+                titulo: Guia de ejercicios SQL semana 6
+                urlRecurso: https://drive.google.com/file/d/guia-sql-semana6/view
+                tipoArchivo: PDF
+        '400':
+          description: URL inválida o campos obligatorios vacíos.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: El enlace debe ser una URL HTTP o HTTPS valida
+                instance: /api/v1/sesiones/4/recursos
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/sesiones/{sesionId}/evaluacion:
+    get:
+      tags: [Evaluaciones]
+      summary: Consultar la evaluación de una sesión
+      description: Accesible para los participantes de la sesión o un COORDINADOR. Devuelve 404 si aún no fue evaluada.
+      parameters:
+        - $ref: '#/components/parameters/SesionIdPath'
+      responses:
+        '200':
+          description: Evaluación de la sesión.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluacionResponse'
+              example:
+                id: 1
+                sesionId: 1
+                calificacionEstrellas: 5
+                comentario: Explicacion clara y ejercicios utiles.
+                fechaEvaluacion: '2026-11-20T10:05:00'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: La sesión no existe o todavía no tiene evaluación.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                detail: La sesion todavia no tiene evaluacion
+                instance: /api/v1/sesiones/4/evaluacion
+    post:
+      tags: [Evaluaciones]
+      summary: Evaluar una sesión completada
+      description: >
+        Solo el ESTUDIANTE de la sesión cuando el estado es COMPLETED. Se permite una única evaluación
+        por sesión y cambia el estado automáticamente a REVIEWED.
+      parameters:
+        - $ref: '#/components/parameters/SesionIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvaluacionRequest'
+            example:
+              calificacionEstrellas: 5
+              comentario: Me quedo mucho mas claro como plantear los joins para el examen.
+      responses:
+        '201':
+          description: Evaluación registrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluacionResponse'
+              example:
+                id: 2
+                sesionId: 4
+                calificacionEstrellas: 5
+                comentario: Me quedo mucho mas claro como plantear los joins para el examen.
+                fechaEvaluacion: '2026-12-03T11:12:00'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: La sesión no está en estado COMPLETED o ya fue evaluada.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                detail: Solo se puede evaluar una sesion finalizada y sin evaluacion previa
+                instance: /api/v1/sesiones/4/evaluacion
+
+  /api/v1/tutores/{tutorId}/calificacion:
+    get:
+      tags: [Evaluaciones]
+      summary: Obtener calificación promedio de un tutor
+      description: Devuelve el promedio de estrellas y la cantidad total de evaluaciones recibidas por el tutor.
+      parameters:
+        - name: tutorId
+          in: path
+          required: true
+          description: ID del usuario con rol TUTOR.
+          schema:
+            type: integer
+            format: int64
+          example: 2
+      responses:
+        '200':
+          description: Resumen de calificación del tutor (promedio es null si totalEvaluaciones es 0).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalificacionTutorResponse'
+              example:
+                tutorId: 2
+                promedio: 4.75
+                totalEvaluaciones: 4
+        '400':
+          description: El usuario indicado no tiene rol TUTOR.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: El usuario no es tutor
+                instance: /api/v1/tutores/1/calificacion
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token JWT emitido por /api/v1/auth/login o /api/v1/auth/register.
+
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+      example: 1
+    SesionIdPath:
+      name: sesionId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+      example: 4
+
+  responses:
+    BadRequest:
+      description: Datos de entrada inválidos o error de formato.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: El formato de los datos enviados no es valido
+            instance: /api/v1/sesiones
+    Unauthorized:
+      description: Credenciales incorrectas o token JWT ausente, inválido o expirado.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+            detail: Credenciales o token invalidos
+            instance: /api/v1/sesiones
+    Forbidden:
+      description: El usuario autenticado no tiene permiso para ejecutar esta acción.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: about:blank
+            title: Forbidden
+            status: 403
+            detail: Su rol no tiene permiso para este recurso
+            instance: /api/v1/materias
+    NotFound:
+      description: Recurso no encontrado.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            detail: No existe la sesion
+            instance: /api/v1/sesiones/99
+    Conflict:
+      description: Conflicto con el estado actual o con restricciones de unicidad/integridad.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: about:blank
+            title: Conflict
+            status: 409
+            detail: 'No se puede guardar o eliminar: hay datos duplicados o registros relacionados'
+            instance: /api/v1/materias/1
+
+  schemas:
+    Rol:
+      type: string
+      enum: [ESTUDIANTE, TUTOR, COORDINADOR]
+    EstadoSesion:
+      type: string
+      enum: [REQUESTED, CONFIRMED, REJECTED, CANCELLED, IN_SESSION, COMPLETED, REVIEWED]
+    Modalidad:
+      type: string
+      enum: [VIRTUAL, PRESENCIAL]
+
+    RegisterRequest:
+      type: object
+      required: [carne, email, password, nombre, apellido, rol]
+      properties:
+        carne:
+          type: string
+          maxLength: 20
+          pattern: '^[A-Za-z0-9]+$'
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+        nombre:
+          type: string
+          maxLength: 100
+        apellido:
+          type: string
+          maxLength: 100
+        rol:
+          type: string
+          enum: [ESTUDIANTE, TUTOR]
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+
+    AuthResponse:
+      type: object
+      required: [token, user]
+      properties:
+        token:
+          type: string
+        user:
+          $ref: '#/components/schemas/UsuarioResponse'
+
+    UsuarioResponse:
+      type: object
+      required: [id, carne, email, nombre, apellido, rol]
+      properties:
+        id:
+          type: integer
+          format: int64
+        carne:
+          type: string
+        email:
+          type: string
+          format: email
+        nombre:
+          type: string
+        apellido:
+          type: string
+        rol:
+          $ref: '#/components/schemas/Rol'
+
+    TutorResponse:
+      type: object
+      required: [id, nombre, apellido]
+      properties:
+        id:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+        apellido:
+          type: string
+
+    MateriaRequest:
+      type: object
+      required: [codigoMateria, nombreMateria, carrera, creditos]
+      properties:
+        codigoMateria:
+          type: string
+          maxLength: 20
+        nombreMateria:
+          type: string
+          maxLength: 150
+        carrera:
+          type: string
+          maxLength: 150
+        creditos:
+          type: integer
+          minimum: 1
+
+    MateriaResponse:
+      type: object
+      required: [id, codigoMateria, nombreMateria, carrera, creditos]
+      properties:
+        id:
+          type: integer
+          format: int64
+        codigoMateria:
+          type: string
+        nombreMateria:
+          type: string
+        carrera:
+          type: string
+        creditos:
+          type: integer
+
+    DisponibilidadRequest:
+      type: object
+      required: [diaSemana, horaInicio, horaFin, estaActivo]
+      properties:
+        diaSemana:
+          type: integer
+          minimum: 1
+          maximum: 7
+          description: 1 = Lunes, 7 = Domingo.
+        horaInicio:
+          type: string
+          example: '08:00'
+          description: Hora local en formato HH:mm o HH:mm:ss.
+        horaFin:
+          type: string
+          example: '12:00'
+          description: Debe ser posterior a horaInicio.
+        estaActivo:
+          type: boolean
+
+    DisponibilidadResponse:
+      type: object
+      required: [id, tutorId, diaSemana, horaInicio, horaFin, estaActivo]
+      properties:
+        id:
+          type: integer
+          format: int64
+        tutorId:
+          type: integer
+          format: int64
+        diaSemana:
+          type: integer
+          minimum: 1
+          maximum: 7
+        horaInicio:
+          type: string
+        horaFin:
+          type: string
+        estaActivo:
+          type: boolean
+
+    SesionRequest:
+      type: object
+      required: [tutorId, materiaId, fechaHora, duracionMinutos, modalidad]
+      properties:
+        tutorId:
+          type: integer
+          format: int64
+          minimum: 1
+        materiaId:
+          type: integer
+          format: int64
+          minimum: 1
+        fechaHora:
+          type: string
+          format: date-time
+          description: Fecha y hora local de Costa Rica en formato LocalDateTime (YYYY-MM-DDTHH:mm:ss, sin offset).
+          example: '2026-12-03T10:00:00'
+        duracionMinutos:
+          type: integer
+          minimum: 1
+        modalidad:
+          $ref: '#/components/schemas/Modalidad'
+
+    FinalizarSesionRequest:
+      type: object
+      required: [resumen]
+      properties:
+        resumen:
+          type: string
+          maxLength: 2000
+
+    SesionResponse:
+      type: object
+      required: [id, estudianteId, tutorId, materiaId, fechaHora, duracionMinutos, estado, modalidad]
+      properties:
+        id:
+          type: integer
+          format: int64
+        estudianteId:
+          type: integer
+          format: int64
+        tutorId:
+          type: integer
+          format: int64
+        materiaId:
+          type: integer
+          format: int64
+        fechaHora:
+          type: string
+          format: date-time
+        duracionMinutos:
+          type: integer
+        estado:
+          $ref: '#/components/schemas/EstadoSesion'
+        modalidad:
+          $ref: '#/components/schemas/Modalidad'
+        resumen:
+          type: string
+          nullable: true
+
+    RecursoRequest:
+      type: object
+      required: [titulo, urlRecurso, tipoArchivo]
+      properties:
+        titulo:
+          type: string
+          maxLength: 200
+        urlRecurso:
+          type: string
+          format: uri
+          maxLength: 2048
+        tipoArchivo:
+          type: string
+          maxLength: 50
+
+    RecursoResponse:
+      type: object
+      required: [id, sesionId, titulo, urlRecurso, tipoArchivo]
+      properties:
+        id:
+          type: integer
+          format: int64
+        sesionId:
+          type: integer
+          format: int64
+        titulo:
+          type: string
+        urlRecurso:
+          type: string
+          format: uri
+        tipoArchivo:
+          type: string
+
+    EvaluacionRequest:
+      type: object
+      required: [calificacionEstrellas]
+      properties:
+        calificacionEstrellas:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comentario:
+          type: string
+          nullable: true
+          maxLength: 2000
+
+    EvaluacionResponse:
+      type: object
+      required: [id, sesionId, calificacionEstrellas, fechaEvaluacion]
+      properties:
+        id:
+          type: integer
+          format: int64
+        sesionId:
+          type: integer
+          format: int64
+        calificacionEstrellas:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comentario:
+          type: string
+          nullable: true
+        fechaEvaluacion:
+          type: string
+          format: date-time
+
+    CalificacionTutorResponse:
+      type: object
+      required: [tutorId, totalEvaluaciones]
+      properties:
+        tutorId:
+          type: integer
+          format: int64
+        promedio:
+          type: number
+          format: double
+          nullable: true
+        totalEvaluaciones:
+          type: integer
+          format: int64
+
+    ProblemDetail:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
